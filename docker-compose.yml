@@ -4,14 +4,16 @@
 #   migrate  -> prisma migrate deploy chala ke band ho jaata hai
 #   app      -> NestJS, tabhi start jab db healthy + migrate successful
 #
-# Values .env se aa sakti hain; na ho to ":-" ke baad wala default.
+# Secrets .env se aate hain (wo commit nahi hota). ":?" ka matlab: value missing
+# hai to compose wahin ruk jaaye, kisi default password se chupchaap na chale.
+# Setup: .env.example ko copy karke .env banao aur apna password daalo.
 
 services:
   db:
     image: postgres:17-alpine
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-app}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-app}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD .env mein set karo}
       POSTGRES_DB: ${POSTGRES_DB:-urlshort}
     volumes:
       - pgdata:/var/lib/postgresql/data
@@ -29,7 +31,7 @@ services:
     command: ["pnpm", "db:deploy"]
     environment:
       # "db" = service ka naam. Compose ka DNS isse container ka IP bana deta hai.
-      DATABASE_URL: postgresql://${POSTGRES_USER:-app}:${POSTGRES_PASSWORD:-app}@db:5432/${POSTGRES_DB:-urlshort}?schema=public
+      DATABASE_URL: postgresql://${POSTGRES_USER:-app}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD .env mein set karo}@db:5432/${POSTGRES_DB:-urlshort}?schema=public
     depends_on:
       db:
         condition: service_healthy
@@ -43,7 +45,7 @@ services:
     ports:
       - "${APP_HOST_PORT:-3002}:3000" # laptop:3002 -> container:3000
     environment:
-      DATABASE_URL: postgresql://${POSTGRES_USER:-app}:${POSTGRES_PASSWORD:-app}@db:5432/${POSTGRES_DB:-urlshort}?schema=public
+      DATABASE_URL: postgresql://${POSTGRES_USER:-app}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD .env mein set karo}@db:5432/${POSTGRES_DB:-urlshort}?schema=public
       BASE_URL: ${BASE_URL_DOCKER:-http://localhost:3002}
     depends_on:
       db:
