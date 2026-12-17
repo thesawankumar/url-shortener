@@ -21,3 +21,5 @@ coverage/
 Thumbs.db
 .vscode/
 *.log
+
+/src/generated/prisma
