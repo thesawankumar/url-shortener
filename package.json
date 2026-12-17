@@ -6,6 +6,7 @@
   "private": true,
   "license": "UNLICENSED",
   "type": "module",
+  "packageManager": "pnpm@10.34.9",
   "scripts": {
     "postinstall": "prisma generate",
     "build": "nest build",

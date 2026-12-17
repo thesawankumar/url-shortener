@@ -1,0 +1,23 @@
+# Ye sab Docker ko bheja hi nahi jaayega (build context chhota + secrets safe)
+node_modules
+dist
+coverage
+src/generated
+*.tsbuildinfo
+
+# secrets kabhi image mein nahi
+.env
+.env.*
+
+.git
+.gitignore
+.agents
+.claude
+.windsurf
+skills-lock.json
+*.md
+test
+**/*.spec.ts
+Dockerfile
+docker-compose*.yml
+.dockerignore

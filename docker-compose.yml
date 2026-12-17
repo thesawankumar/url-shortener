@@ -1,0 +1,56 @@
+# Ek command se poora stack:  docker compose up --build
+#
+#   db       -> Postgres (bahar koi port nahi, sirf andar ke network pe)
+#   migrate  -> prisma migrate deploy chala ke band ho jaata hai
+#   app      -> NestJS, tabhi start jab db healthy + migrate successful
+#
+# Values .env se aa sakti hain; na ho to ":-" ke baad wala default.
+
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-app}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-app}
+      POSTGRES_DB: ${POSTGRES_DB:-urlshort}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  migrate:
+    build:
+      context: .
+      target: build # build stage mein prisma CLI (devDependency) hai
+    command: ["pnpm", "db:deploy"]
+    environment:
+      # "db" = service ka naam. Compose ka DNS isse container ka IP bana deta hai.
+      DATABASE_URL: postgresql://${POSTGRES_USER:-app}:${POSTGRES_PASSWORD:-app}@db:5432/${POSTGRES_DB:-urlshort}?schema=public
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+
+  app:
+    build:
+      context: .
+      target: runtime
+    image: url-shortener:local
+    ports:
+      - "${APP_HOST_PORT:-3002}:3000" # laptop:3002 -> container:3000
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-app}:${POSTGRES_PASSWORD:-app}@db:5432/${POSTGRES_DB:-urlshort}?schema=public
+      BASE_URL: ${BASE_URL_DOCKER:-http://localhost:3002}
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+volumes:
+  pgdata:

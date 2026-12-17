@@ -4,6 +4,9 @@ generator client {
   provider     = "prisma-client"
   output       = "../src/generated/prisma"
   moduleFormat = "esm"
+  // Explicit: warna Prisma tsconfig dekh ke guess karta hai, aur Docker mein
+  // (jahan install ke waqt tsconfig nahi hota) ".ts" imports bana deta tha.
+  importFileExtension = "js"
 }
 
 datasource db {
