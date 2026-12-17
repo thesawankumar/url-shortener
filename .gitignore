@@ -1,0 +1,23 @@
+# dependencies
+node_modules/
+
+# build output
+dist/
+coverage/
+*.tsbuildinfo
+
+# secrets - kabhi commit nahi karna
+.env
+.env.*
+!.env.example
+
+# terraform (Step 3 mein kaam aayega)
+.terraform/
+*.tfstate
+*.tfstate.*
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+*.log
