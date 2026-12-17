@@ -1,0 +1,124 @@
+# CI pipeline: har push aur pull request pe code ki jaanch.
+#
+#   test   -> install, lint, build, unit tests, migrations, e2e (asli Postgres ke saath)
+#   docker -> image build. main branch pe push ho to GHCR registry mein bhi daalo,
+#             tag = git commit SHA (kaunsa image kis commit se bana, hamesha pata rahe)
+
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+# Same branch pe naya push aaye to purana adhoora run cancel karo (paisa + time bachao)
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+# Least privilege: default mein sirf code padh sakta hai
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Lint, build & test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    # Service container: is job ke saath ek Postgres chalega.
+    # Credentials YAML mein nahi likhe. Ye GitHub repo settings se aate hain:
+    #   Settings -> Secrets and variables -> Actions
+    #     Variables: TEST_DB_USER, TEST_DB_NAME   (secret nahi, par config)
+    #     Secrets:   TEST_DB_PASSWORD             (logs mein *** dikhega)
+    # Note: services ke andar job-level "env" context kaam nahi karta,
+    # isliye yahan seedha vars / secrets use kiye hain.
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: ${{ vars.TEST_DB_USER }}
+          POSTGRES_PASSWORD: ${{ secrets.TEST_DB_PASSWORD }}
+          POSTGRES_DB: ${{ vars.TEST_DB_NAME }}
+        ports:
+          - 5432:5432
+        # Postgres ready hone tak steps shuru na hon
+        options: >-
+          --health-cmd "pg_isready -U ${{ vars.TEST_DB_USER }}"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      DATABASE_URL: postgresql://${{ vars.TEST_DB_USER }}:${{ secrets.TEST_DB_PASSWORD }}@localhost:5432/${{ vars.TEST_DB_NAME }}?schema=public
+      BASE_URL: http://localhost:3000
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm (version package.json ke "packageManager" se)
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js 24 + pnpm cache
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Lint
+        run: pnpm lint
+
+      - name: Build
+        run: pnpm build
+
+      - name: Unit tests
+        run: pnpm test
+
+      - name: Apply migrations to test DB
+        run: pnpm db:deploy
+
+      - name: E2E tests
+        run: pnpm test:e2e
+
+  docker:
+    name: Docker image
+    runs-on: ubuntu-latest
+    needs: test # tests fail to image banega hi nahi
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write # sirf is job ko GHCR mein push karne ki permission
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Login to GitHub Container Registry
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }} # GitHub khud har run ko deta hai
+
+      - name: Build (and push on main)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          target: runtime
+          # PR pe sirf build (check), main pe build + push
+          push: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+          tags: |
+            ghcr.io/${{ github.repository }}:${{ github.sha }}
+            ghcr.io/${{ github.repository }}:latest
+          # Layer cache GitHub mein save: agla build tez
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
